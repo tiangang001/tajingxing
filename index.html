@@ -202,10 +202,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 html{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 html,body,#scene{position:fixed;inset:0;overflow:hidden;margin:0;-webkit-touch-callout:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:#061325}
 body{display:flex;align-items:center;justify-content:center;color:#ffe4b0}
-#scene{background:center 36%/cover url("assets/home.webp");filter:blur(22px) brightness(.38);transform:scale(1.12)}
-#wrap{background:transparent;position:relative;width:min(100vw,60vh);height:100dvh;box-shadow:0 0 95px #000b,0 0 0 1px #ffdb8f54}
+#scene{background:linear-gradient(180deg,#0613316b,#0a193da1 52%,#050e23f0),center 18%/cover url("assets/home.webp")}
+#wrap{isolation:isolate;overflow:hidden;position:relative;width:min(100vw,60vh);height:100dvh;box-shadow:0 0 95px #000b,0 0 0 1px #ffdb8f54}
 canvas{width:100%;height:100%;display:block;touch-action:none}
-#boot{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;font:400 38px YingTitle,YingInk,KaiTi,serif;letter-spacing:3px;background:radial-gradient(#173555,#081220)}
+#game{position:relative;z-index:1}
+#terrain,.strip{position:absolute;inset:0;pointer-events:none}
+#terrain{overflow:hidden}
+#terrain img{position:absolute;top:0;left:0;will-change:transform}
+#paving{position:absolute;inset:0}
+#paving[hidden]{display:none}
+#terrain::after{content:"";position:absolute;inset:0;background:linear-gradient(#041023cc,#071c3440 14.5%,#04142100 29%,#0a142100 75%,#06172db5 87.5%,#061325f7)}
+.strip{z-index:2;bottom:auto}
+#loadout{top:auto;bottom:0}
+#wrap:not(.field):not(.home) #terrain,#wrap:not(.field) #paving,#wrap:not(.playing) .strip,.strip[hidden]{display:none}
+.home #terrain::after{background:linear-gradient(#020929bf,#0c1e4a7a 23%,#122e5e00 46%),linear-gradient(#07163000,#101f37db 33%,#06142afa 67%,#08152b) bottom/100% var(--foot-shadow) no-repeat}
+@media (max-aspect-ratio:420/736){#scene{display:none}}
+#boot{z-index:3;position:absolute;inset:0;display:grid;align-content:center;justify-items:center;font:400 38px YingTitle,YingInk,KaiTi,serif;letter-spacing:3px;background:radial-gradient(#173555,#081220)}
 #boot div{width:196px;height:4px;margin:34px 0 22px;background:#294355;border-radius:5px}
 #boot i{display:block;height:100%;width:5%;background:#ffd47f}
 small{font:14px sans-serif}
@@ -224,6 +236,9 @@ small{font:14px sans-serif}
 </style>
 <div id="scene"></div>
 <main id="wrap"><canvas id="game" aria-label="应龙劫踏镜行。点按换边，横拖跟手选门，空格放绝技，P 暂停"></canvas>
+<div id="terrain" aria-hidden="true"><canvas id="paving"></canvas></div>
+<canvas id="status" class="strip" aria-hidden="true"></canvas>
+<canvas id="loadout" class="strip" aria-hidden="true"></canvas>
 <div id="boot">应龙劫：踏镜行<div><i id="load"></i></div><small>拂尘入镜</small></div></main>
 <dialog id="entry" aria-labelledby="daily-title">
   <form autocomplete="off">
@@ -2804,11 +2819,23 @@ function ring(x, y, r, t, alpha = 1) {
     ctx.translate(x, y)
     ctx.rotate(t)
     for (const k of [1, 0.94, 0.8]) ellipse(0, 0, r * k, r * k, null, '#ffe6a3', k === 1 ? 1.6 : 0.7)
-    for (let j = 0; j < 36; j++) {
-      ctx.rotate(TAU / 36)
-      gem(r * 0.865, 0, j % 3 ? 1.3 : 3.4, '#fff5b0')
-      if (j % 3 === 0) poly([r * 0.9, 0, r, -4, r * 1.07, 0, r, 4], '#f6bb52', '#ffeea6')
+    // 同色光点和外圈菱形各提交一条路径，每个光环仅需两次填充。
+    ctx.beginPath()
+    const d=r*.865
+    for(let j=0;j<36;j++){
+      const s=j%3?1.3:3.4
+      ctx.moveTo(d,-s);ctx.lineTo(d+s,0);ctx.lineTo(d,s);ctx.lineTo(d-s,0)
+      ctx.closePath()
+      ctx.rotate(TAU/36)
     }
+    fillstroke('#fff5b0')
+    ctx.beginPath()
+    for(let j=0;j<12;j++){
+      ctx.moveTo(r*.9,0);ctx.lineTo(r,-4);ctx.lineTo(r*1.07,0);ctx.lineTo(r,4)
+      ctx.closePath()
+      ctx.rotate(TAU/12)
+    }
+    fillstroke('#f6bb52','#ffeea6')
   })
 }
 function curtain(n = 0) {
@@ -2827,9 +2854,13 @@ function menu() {
     base = H - Math.max(13,foot),
     top = safe
   const z = base - 350
-  picture('home', -8 + Math.sin(t * 0.27) * 5, -5, 436, H + 11)
-  box(0,0,W,H*.46,grad(0,H*.46,'#020929bf','#0c1e4a7a','#122e5e00'))
-  box(0,z-79,W,H-z+79,grad(z-79,H-z+79,'#07163000','#101f37db','#06142afa','#08152b'))
+  const scroll=-8 + Math.sin(t*.27)*5
+  if(app.screen==='home'&&rt.layers)rt.layers.homeArt(scroll,z)
+  else {
+    picture('home',scroll,-5,436,H+11)
+    box(0,0,W,H*.46,grad(0,H*.46,'#020929bf','#0c1e4a7a','#122e5e00'))
+    box(0,z-79,W,H-z+79,grad(z-79,H-z+79,'#07163000','#101f37db','#06142afa','#08152b'))
+  }
   const titleWidth=Math.min(365,Math.max(289,(z-top)*.88))
   const titleH=titleWidth*415/1002, logoY=top+8
   ctx.save()
@@ -3291,7 +3322,6 @@ function topHUD(r){
   txt(r.endless?'无尽  '+r.score+' 分':(r.hidden?'秘境 · '+SECTORS[r.seg]:'第 '+which(r.level)+' 关 · '+SUFFIX[r.slot]),279,t+26,14.4,paper,800,'center',1,118)
   txt(r.crossing?.age < 2.25 ? SCENE[r.crossing.from].n : r.stage.n,279,t+55,20,'#fff2cd',700,'center',2.2,135,serif)
   img('medal3',383,t+33,46)
-  hit(357,t+7,53,53,pause,'暂停')
   for(let i=0;i<2;i++){
     const v=i?r.shield:r.hp,max=i?r.shieldMax:r.max,y=t+89+i*26
     glaze(70,y-10,302,20,v/max,i>0)
@@ -3316,7 +3346,6 @@ function topHUD(r){
     bar(132,py2-5,146,10,r.progress,'#ffffab','#ec9622','#a77635')
     txt(r.endless? r.nextScore+' 分迎战':'失误 '+r.danger+' / '+r.tolerance,382,py2,12.4,r.endless||r.danger<=r.tolerance?gold:'#ff9787',700,'right',0,95)
   }
-  return py2
 }
 // 门楼只有柱、檐和徽章是贴图。入口、光带和门额随远近与当前选择变化。
 function gateArt(o,m,g,r,lettering=false){
@@ -3678,12 +3707,13 @@ const ground=z=>roadHeight(unitDepth(z))
 const roadCenter=p=>C+roadDrift*(1-p)
 const roadX=(x,p)=>roadCenter(p)+x*p*99*widthFactor()
 const lane=(x,z)=>roadX(x,unitDepth(z))
+const roadPeriod=1.42
 function paving(id,r) {
   const tile=art['paving'+id], reach=footLine()-horizonY, strength=ctx.globalAlpha
   const width=216*widthFactor(), k=1+.5*viewFactor()
   // 按投影后的位置切片取样。接近脚下时砖缝自然拉开，路缘固定在画面里。
   const bottom=(H-horizonY)/reach, start=.09
-  const period=1.42, phase=(r.road%period+period)%period
+  const period=roadPeriod, phase=(r.road%period+period)%period
   const z=p=>1+(1-1/p)/k
   const p0=start, x0=roadCenter(p0), x1=roadCenter(bottom), y0=horizonY+reach*p0
   ctx.save()
@@ -3734,18 +3764,22 @@ function groundArt(c,r){
   roadDrift=-renderPos(r)*save.follow*9+kick
   const h=H*(1+.245*viewFactor()), y=H-h-3
   const crossing=r.crossing, mix=crossing?smooth(crossing.age/4.5):1
-  const from=crossing?crossing.from:c
+  const from=mix<1?crossing.from:c
   const horizon=[.449,.318,.283,.29]
   horizonY=y+h*(horizon[from]*(1-mix)+horizon[c]*mix)
   const scene=id=>{
     picture('road'+id,-12+roadDrift,y,W+24,h+6)
     paving(id,r)
   }
+  if(rt.layers){
+    rt.layers.backdrop(from,c,mix,y,h+6,r.road)
+    return
+  }
   scene(from)
   if(mix<1){
     // 先画本境原画，再将新路面的不透明度一起渐入。
     opacity(mix,()=>scene(c))
-  }else if(from!==c)scene(c)
+  }
   box(0,0,W,H*.29,grad(0,H*.29,'#041023cc','#071c3440','#04142100'))
   box(0,H*.75,W,H*.25,grad(H*.75,H*.25,'#0a142100','#06172db5','#061325f7'))
 }
@@ -4157,7 +4191,17 @@ function notes(r, yp) {
   })
 }
 function hud(r) {
-  const yp=topHUD(r)-10,by=H-foot-45
+  const yp=safe+138,by=H-foot-45
+  if(app.screen==='game'&&rt.layers&&r.phase!=='warning')rt.layers.panels(r)
+  else {topHUD(r);loadoutHUD(r)}
+  hit(357,safe+11,53,53,pause,'暂停')
+  hit(13, by - 36, 275, 72, pause, '装备与属性')
+  hit(299, by - 57, 103, 96, () => r.cast(), '绝技')
+  notes(r, yp + (r.boss ? 51 : 29))
+  statusMessages(r,yp)
+}
+function loadoutHUD(r){
+  const by=H-foot-45
   box(0,by-74,W,122+foot,grad(by-74,128,'#0a1e3900','#081429b3','#051022f5'))
   plaque(151,by-1,281,73,grad(by-38,74,'#29425eee','#0e2442f5','#09152b'),'#d9b476')
   const wlv = r.wlv,
@@ -4180,8 +4224,6 @@ function hud(r) {
   bar(78, by - 7, 195, 6, prog, '#92fbfb', '#27bdac', '#20536e')
   txt('角色 ' + r.rank + ' 阶', 78, by + 16, 13, paper, 600, 'left')
   badge('装备·属性',223,by+15,103,25,aqua,'#204566',13)
-  hit(13, by - 36, 275, 72, pause, '装备与属性')
-  notes(r, yp + (r.boss ? 51 : 29))
   const ex = 348,
     ey = by - 12,
     delay = r.artReadyAt-r.time,
@@ -4205,7 +4247,8 @@ function hud(r) {
   if(ready)glint(ex+37*Math.sin(clock*3),ey-37*Math.cos(clock*3),10)
   plaque(ex,ey+29,103,23,ready?'#982808':'#12223e')
   txt(ready?r.hero.talent:delay>0?'调息  '+delay.toFixed(1)+'秒':'绝技  '+Math.floor(r.energy)+'%',ex,ey+30,14,ready?'#fff5b9':paper,800,'center',1,84)
-  hit(299, ey - 45, 103, 96, () => r.cast(), '绝技')
+}
+function statusMessages(r,yp){
   const active = Object.keys(r.buff)
     .filter((k) => r.f(k) && !isNaN(Number(k)))
     .map((k) => 'i' + k)
@@ -5095,7 +5138,6 @@ function soundToggle() {
 function openPage(id) {
   if (app.screen === 'pause') rt.mute(false)
   app.screen = id
-  rt.battle?.(id==='game'||id==='pause'||decisionPages.includes(id))
   if (id==='rank') {app.rankIndex=0;rt.daily?.refresh();rt.daily?.flush()}
   app.part = 0
   app.skillPage = 0
@@ -5265,6 +5307,7 @@ function size(v) {
   ctx.imageSmoothingEnabled = true
 }
 function draw() {
+  rt.beginFrame?.()
   targets.length = 0
   ctx.save()
   if(margin>0)ctx.clearRect(-margin,0,span,H)
@@ -5347,6 +5390,7 @@ function frame() {
   const t = typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),
     dt = prevTime ? Math.min(0.12, Math.max(0, (t - prevTime) / 1000)) : 0
   prevTime = t
+  rt.watchFrames?.(dt)
   update(dt)
   draw()
   rt.request(frame)
@@ -5555,6 +5599,110 @@ const daily = (() => {
   return service
 })()
 
+// 四境共用一个 WebGL 绘制程序，场景切换只改变纹理绑定与混合比例。
+// 保留 2D 路径，微信禁用 WebGL、纹理上传失败或显卡上下文丢失时也能继续战斗。
+function landscape(surface,images){
+  const gl=surface.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false})
+  if(!gl)return null
+  const program=gl.createProgram()
+  function shader(type,source){
+    const sh=gl.createShader(type)
+    gl.shaderSource(sh,source)
+    gl.compileShader(sh)
+    gl.attachShader(program,sh)
+    gl.deleteShader(sh)
+  }
+  shader(gl.VERTEX_SHADER,`
+    attribute vec2 corner;
+    varying vec2 uv;
+    void main(){
+      uv=vec2(corner.x,1.-corner.y);
+      gl_Position=vec4(corner*2.-1.,0.,1.);
+    }`)
+  // 片元着色器反解镜门使用的投影，按道路行程循环取样。
+  shader(gl.FRAGMENT_SHADER,`
+    precision highp float;
+    varying vec2 uv;
+    uniform sampler2D sceneA,sceneB,tileA,tileB;
+    uniform vec4 frame,road,scroll;
+    void main(){
+      vec2 pos=uv*frame.xy;
+      float drift=road.x;
+      float blend=scroll.z;
+      vec2 bg=vec2((pos.x+12.-drift)/(frame.x+24.),(pos.y-frame.z)/frame.w);
+      vec3 color=texture2D(sceneA,bg).rgb;
+      if(blend>0.)color=mix(color,texture2D(sceneB,bg).rgb,blend);
+      float p=(pos.y-road.y)/road.z;
+      if(p>.09){
+        float x=(pos.x-frame.x*.5-drift*(1.-p))/p;
+        float side=road.w-abs(x);
+        if(side>0.){
+          float z=1.+(1.-1./p)/scroll.x;
+          vec2 st=vec2(.5+.5*x/road.w,fract((z-scroll.y)/scroll.w));
+          vec3 paving=texture2D(tileA,st).rgb;
+          if(blend>0.)paving=mix(paving,texture2D(tileB,st).rgb,blend);
+          float edge=smoothstep(.09,1.1,p);
+          if(side<10.)paving=mix(paving,vec3(.17,.08,.14),edge*.55);
+          if((side>5.&&side<8.)||(side>13.&&side<14.))
+            paving=mix(paving,vec3(1.,.91,.72),edge*.65);
+          color=mix(color,paving,smoothstep(.09,.36,p)*smoothstep(0.,1.,side*p));
+        }
+      }
+      gl_FragColor=vec4(color,1.);
+    }`)
+  gl.linkProgram(program)
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null
+  gl.useProgram(program)
+  const coords=gl.getAttribLocation(program,'corner')
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(coords)
+  gl.vertexAttribPointer(coords,2,gl.FLOAT,false,0,0)
+  const uniform=name=>gl.getUniformLocation(program,name)
+  const frame=uniform('frame'),road=uniform('road'),scroll=uniform('scroll')
+  ;['sceneA','sceneB','tileA','tileB'].forEach((name,slot)=>gl.uniform1i(uniform(name),slot))
+  function upload(source){
+    const id=gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D,id)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source)
+    return id
+  }
+  const scenes=[],tiles=[],brush=document.createElement('canvas')
+  const c=brush.getContext('2d')
+  for(let i=0;i<4;i++){
+    scenes.push(upload(images['road'+i]))
+    const tile=images['paving'+i],w=brush.width=tile.width,h=brush.height=tile.height
+    c.drawImage(tile,0,0)
+    if(i!==1)for(let j=0;j<10;j++){
+      const y=j*h/10
+      c.fillStyle='#21163b38';c.fillRect(15,y,w-30,1.6)
+      c.fillStyle='#ffefd758';c.fillRect(15,y+1.6,w-30,1)
+      c.fillStyle='#271d3a29';c.fillRect(w*(j%2?.68:.32),y,1.1,h/10)
+    }
+    tiles.push(upload(brush))
+  }
+  if(gl.getError()!==gl.NO_ERROR)return null
+  let lastA,lastB
+  return (a,b,mix,y,h,distance)=>{
+    if(lastA!==a||lastB!==b){
+      ;[scenes[a],scenes[b],tiles[a],tiles[b]].forEach((texture,i)=>{
+        gl.activeTexture(gl.TEXTURE0+i)
+        gl.bindTexture(gl.TEXTURE_2D,texture)
+      })
+      lastA=a;lastB=b
+    }
+    gl.viewport(0,0,surface.width,surface.height)
+    gl.uniform4f(frame,W,H,y,h)
+    gl.uniform4f(road,roadDrift,horizonY,footLine()-horizonY,216*widthFactor())
+    gl.uniform4f(scroll,1+.5*viewFactor(),distance%roadPeriod,a===b?0:mix,roadPeriod)
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+  }
+}
+
 const canvas = document.getElementById('game'),
   shell = document.getElementById('wrap')
 const decoded={},streaming={},images={},fallback={}
@@ -5627,33 +5775,182 @@ function track(){
 // 手机浏览器与微信内网页共用触控渲染路径。键盘或鼠标操作不改变画质。
 const touchScreen=window.matchMedia('(pointer: coarse)').matches ||
   (navigator.maxTouchPoints>0 && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
-let battleView=false
+// 画面按设备实际像素绘制。单层设置总像素上限，兼顾手机长屏和高分屏电脑。
+const terrain=document.getElementById('terrain')
+const roadCanvas=document.getElementById('paving')
+const statusStrip=document.getElementById('status')
+const loadoutStrip=document.getElementById('loadout')
+let displayWidth=0,displayHeight=0,density=1,quality=0,playing=false
+let sampled=0,late=0,steady=0,settle=0
+function pixels(layer,w,h){
+  const x=Math.round(w),y=Math.round(h)
+  if(layer.width!==x)layer.width=x
+  if(layer.height!==y)layer.height=y
+}
+function resizeLayers(){
+  // 只有移动的战场随持续掉帧调整。菜单、文字栏和控件保持屏幕清晰度。
+  const scale=playing?Math.min(density,Math.max(1.5,density*[1,.78,.59][quality])):density
+  pixels(canvas,displayWidth*scale,displayHeight*scale)
+  const backScale=Math.min(density,Math.sqrt(1550000/(displayWidth*displayHeight)))
+  pixels(roadCanvas,displayWidth*backScale,displayHeight*backScale)
+  statusStrip.last=loadoutStrip.last=null
+}
 function resize() {
-  const w = Math.min(window.innerWidth,window.innerHeight*W/736),
-    h = window.innerHeight
+  const w = displayWidth = Math.min(window.innerWidth,window.innerHeight*W/736),
+    h = displayHeight = window.innerHeight
   shell.style.width = w + 'px'
   shell.style.height = h + 'px'
-  // 只在进入和离开战场时调整内部像素，不改变触控坐标或场景投影。
-  const mul = Math.min(2.2, window.devicePixelRatio || 1, (battleView?1260:1500)/h, (battleView?610:2560)/w)
-  const px=Math.floor(w*mul), py=Math.floor(h*mul)
-  if(canvas.width!==px)canvas.width=px
-  if(canvas.height!==py)canvas.height=py
+  // 低密度电脑屏幕用二倍采样平滑斜线和书法笔画。
+  density=Math.min(3,Math.max(touchScreen?1:2,window.devicePixelRatio||1),Math.sqrt(3400000/(w*h)))
+  resizeLayers()
   const style = getComputedStyle(document.documentElement)
   return { w, h, top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 }
 }
+function watchFrames(dt){
+  if(!playing||density<=1.5||!dt)return
+  if(settle>0){settle-=dt;return}
+  sampled+=dt
+  if(dt>.023)late++
+  if(sampled<1)return
+  const before=quality
+  if(late>=7){quality=Math.min(2,quality+1);steady=0}
+  else{
+    steady=late<=1?steady+1:0
+    if(steady>=7){quality=Math.max(0,quality-1);steady=0}
+  }
+  sampled=late=0
+  if(before!==quality){
+    resizeLayers()
+    size(web.view)
+    settle=1
+  }
+}
+// 首页和 2D 兼容模式交给浏览器平移原画。
+function placeImage(image,x,y,w,h,alpha){
+  if(image.parentNode!==terrain)terrain.insertBefore(image,roadCanvas)
+  const sx=displayWidth/W,sy=displayHeight/H
+  image.style.width=w*sx+'px'
+  image.style.height=h*sy+'px'
+  image.style.transform='translate3d('+x*sx+'px,'+y*sy+'px,0)'
+  image.style.opacity=alpha
+}
+function scenery(first,second,mix,x,y,w,h){
+  // 仅在换境时同时显示两幅原画，避免把新场景先缩小到砖面的分辨率。
+  for(let i=terrain.children.length-2;i>=0;i--){
+    const node=terrain.children[i]
+    if(node!==first&&node!==second)node.remove()
+  }
+  placeImage(first,x,y,w,h,1)
+  if(second){
+    placeImage(second,x,y,w,h,mix)
+    if(first.nextSibling!==second)terrain.insertBefore(first,second)
+  }
+}
+let paintRoad
+function prepareRoad(){
+  try{paintRoad=landscape(roadCanvas,images)}
+  catch{paintRoad=null}
+  roadCanvas.hidden=!paintRoad
+}
+roadCanvas.addEventListener('webglcontextlost',e=>{
+  e.preventDefault()
+  paintRoad=null
+  roadCanvas.hidden=true
+})
+roadCanvas.addEventListener('webglcontextrestored',prepareRoad)
+function backdrop(from,to,mix,y,h,road){
+  if(paintRoad){
+    while(roadCanvas.previousSibling)roadCanvas.previousSibling.remove()
+    paintRoad(from,to,mix,y,h,road)
+  }
+  else{
+    scenery(images['road'+from],mix<1?images['road'+to]:null,mix,-12+roadDrift,y,W+24,h)
+    paving(from,app.r)
+    if(mix<1)opacity(mix,()=>paving(to,app.r))
+  }
+}
+function homeArt(x,z){
+  scenery(images.home,null,0,x,-5,436,H+11)
+  terrain.style.setProperty('--foot-shadow',(H-z+79)/H*100+'%')
+}
+function drawLayer(layer,y,h,paint){
+  const previous=ctx
+  ctx=layer.getContext('2d')
+  ctx.save()
+  try{
+    ctx.setTransform(1,0,0,1,0,0)
+    ctx.clearRect(0,0,layer.width,layer.height)
+    ctx.setTransform(layer.width/W,0,0,layer.height/h,0,-y*layer.height/h)
+    paint()
+  }finally{
+    ctx.restore()
+    ctx=previous
+  }
+}
+function strip(layer,y,h,key,paint){
+  if(key!==null&&layer.last===key)return
+  layer.last=key
+  const height=displayHeight*h/H
+  pixels(layer,displayWidth*density,height*density)
+  layer.style.height=height+'px'
+  drawLayer(layer,y,h,paint)
+}
+function panels(r){
+  const boss=r.boss
+  const top=r.growth?null:[r.level,r.crossing?.from,r.h,r.rank,r.power,r.ch,r.crossing?.age<2.25,r.score,r.hp,r.max,r.shield,r.shieldMax,
+    Math.ceil(r.buff.wound||0),boss?.id,boss?.hp,boss?.max,r.seals,r.endless?0:Math.ceil(r.enrage-r.bossTime),
+    r.round,r.nextScore,r.pass,r.danger,Math.round(r.progress*440)].join('|')
+  strip(statusStrip,0,safe+180,top,()=>topHUD(r))
+  const delay=r.artReadyAt-r.time
+  const lower=r.energy>=99.99&&delay<=0?null:[r.h,r.curW,r.wlv,r.weps[r.curW].xp,r.rank,r.endless,r.lv,r.kills,
+    r.xp,r.need,r.practice,Math.floor(r.energy*10),Math.max(0,delay).toFixed(1)].join('|')
+  strip(loadoutStrip,H-foot-128,foot+128,lower,()=>loadoutHUD(r))
+}
+function beginFrame(){
+  const active=app.screen==='game'&&!!web.layers
+  const homeView=app.screen==='home'&&!!web.layers
+  const inField=!!web.layers&&(active||app.screen==='pause'||decisionPages.includes(app.screen)||
+    (app.screen==='audio'&&app.audioBack==='pause'))
+  shell.classList.toggle('field',inField)
+  shell.classList.toggle('home',homeView)
+  if(playing!==active){
+    playing=active
+    shell.classList.toggle('playing',active)
+    sampled=late=0
+    settle=.35
+    resizeLayers()
+    size(web.view)
+  }
+  if(inField||homeView)ctx.clearRect(0,0,W,H)
+  if(playing){
+    const warn=app.r.phase==='warning'
+    if(statusStrip.hidden!==warn){
+      statusStrip.hidden=loadoutStrip.hidden=warn
+      statusStrip.last=loadoutStrip.last=null
+    }
+  }
+}
+// 昵称对话框挡住主界面时无需在背后持续绘制。菜单动画降频，战斗单独调度。
+let lastPaint=0
+const entry=document.getElementById('entry')
+function requestPaint(fn){
+  function next(t){
+    const interval=app.screen==='game'?10:app.slider?0:30
+    if(t-lastPaint<interval||(entry.open&&t-lastPaint<250))return requestAnimationFrame(next)
+    lastPaint=t
+    fn()
+  }
+  requestAnimationFrame(next)
+}
 const web = {
   canvas, mobile:touchScreen,
-  battle(active){
-    if(!touchScreen||battleView===active)return
-    battleView=active
-    size(resize())
-  },
+  layers:{backdrop,panels,homeArt},beginFrame,watchFrames,
   daily: /^https?:$/.test(location.protocol) ? daily : null,
   keyHints: !window.matchMedia('(pointer: coarse)').matches,
   images,
   read: (k) => localStorage.getItem(k),
   write: (k, v) => localStorage.setItem(k, v),
-  request: (fn) => requestAnimationFrame(fn),
+  request: requestPaint,
   music: (n) => {
     currentTrack = n
     track()
@@ -5681,7 +5978,7 @@ const web = {
       if (e.buttons) api.drag(...point(e),e.pointerId)
     })
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, e=>api.up(e.pointerId))
-    window.addEventListener('resize', () => api.size(resize()))
+    window.addEventListener('resize', () => api.size(web.view=resize()))
     window.addEventListener('keydown', (e) => {
       if (document.querySelector('#entry[open]')) return
       if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return
@@ -5715,6 +6012,7 @@ async function launch() {
     await Promise.all(Array.from({length:20},batch))
     if(document.fonts)await Promise.all(['YingInk','YingTitle'].map(f=>document.fonts.load('28px '+f,'应龙劫').catch(()=>{})))
     web.view = resize()
+    if(web.layers)prepareRoad()
     boot(web)
     document.querySelector('#boot').remove()
   } catch (e) {
