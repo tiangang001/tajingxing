@@ -196,8 +196,8 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
  -->
 <style>
-@font-face{font-family:YingInk;src:url("assets/ink.ttf?v=bridge1") format("truetype");font-display:swap}
-@font-face{font-family:YingTitle;src:url("assets/title.ttf?v=bridge1") format("truetype");font-display:swap}
+@font-face{font-family:YingInk;src:url("assets/ink.ttf?v=swarm1") format("truetype");font-display:swap}
+@font-face{font-family:YingTitle;src:url("assets/title.ttf?v=swarm1") format("truetype");font-display:swap}
 *{box-sizing:border-box}
 html{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 html,body,#scene{position:fixed;inset:0;overflow:hidden;margin:0;-webkit-touch-callout:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:#061325}
@@ -206,6 +206,8 @@ body{display:flex;align-items:center;justify-content:center;color:#ffe4b0}
 #wrap{isolation:isolate;overflow:hidden;position:relative;width:min(100vw,60vh);height:100dvh;box-shadow:0 0 95px #000b,0 0 0 1px #ffdb8f54}
 canvas{width:100%;height:100%;display:block;touch-action:none}
 #game{position:relative;z-index:1}
+#wrap.playing::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:var(--hurt,0);background:radial-gradient(circle at 50% 54%,transparent 20%,#ff2441aa 105%)}
+#wrap.playing.guard::after{background:radial-gradient(circle at 50% 54%,transparent 20%,#41ccffaa 105%)}
 #terrain,.strip{position:absolute;inset:0;pointer-events:none}
 #terrain{overflow:hidden}
 #terrain img{position:absolute;top:0;left:0;will-change:transform}
@@ -1807,7 +1809,9 @@ class Run {
     if (this.attacker) this.attacker.damage += dealt
     e.hp -= dealt
     e.flash = 0.09
-    this.burst(fx, e.x, e.z, e.boss ? 126 : 64, 0.22)
+    // 大招自带全场光效。普通兵只需受击亮起或留下击破碎光。
+    if (!this.casting || e.boss || e.elite)
+      this.burst(fx, e.x, e.z, e.boss ? 126 : 64, 0.22)
     if (dealt || this.time - (this.lastSealText || 0) > 0.45) {
       const merge =
         dealt > 0 && this.fx.find((f) => f.kind === 'number' && f.target === e && f.value && f.life > 0.34)
@@ -1843,7 +1847,7 @@ class Run {
     this.kills++
     if (!e.light)this.train(e.elite ? 3 : 1)
     if (this.kills % 8 === 0) this.atk += 4 * this.s('bounty')
-    const points = this.earn(e.light ? 6 : e.summoned ? 20 : e.elite ? 93 : 39)
+    this.earn(e.light ? 6 : e.summoned ? 20 : e.elite ? 93 : 39)
     this.experience(e.light ? 1 : e.summoned ? 3 : e.elite ? 12 : 5)
     this.charge(e.light ? .5 : e.elite ? 7 : 2)
     if(!e.light&&!e.summoned){
@@ -1851,7 +1855,7 @@ class Run {
         if(u.light && u.hp>0 && Math.abs(u.z-e.z)<.28)this.damage(u,this.power*1.55,'spark0')
     }
     this.burst('fx1_5', e.x, e.z, 95)
-    this.vfx('fade',{x:e.x,z:e.z,id:e.id,elite:e.elite,points},.45)
+    this.vfx('fade',{x:e.x,z:e.z,id:e.id,elite:e.elite},.45)
   }
   aim(last = false) {
     let best = null,
@@ -3023,7 +3027,7 @@ function menu() {
   }
   for (let m of [-1, 1]) circle(C + 158 * m, f - size * 0.38, m === -1 ? 'back' : 'next', choose(m), 21)
   circle(26, safe + 28, 'sound', openAudio)
-  circle(394, safe + 28, '?', () => openPage('help'))
+  circle(394, safe + (rt.board?87:28), '?', () => openPage('help'))
   const wid = startWeapon(save)
   const wy = z - 24
   box(13,wy-18,127,40,'#0c2139ef',12,'#cda66a')
@@ -3080,7 +3084,7 @@ function menu() {
     const y=b+i*72
     const a=i?'menu_endless':'menu_campaign'
     picture(a,14,y,392,75)
-    txt(i?'挑战极限 · 层层突破':'主线推进 · '+SECTORS[save.chapter],C,y+53,13,i?'#e3fbff':'#fff6cc',700,'center',1.9,158)
+    txt(i?(rt.board?'无尽积分榜 · 挑战最高分':'挑战极限 · 层层突破'):'主线推进 · '+SECTORS[save.chapter],C,y+53,13,i?'#e3fbff':'#fff6cc',700,'center',1.9,158)
     glint(i?289:294,y+32,3.6+Math.sin(clock*2.6+i*2)*1.8)
     hit(31,y+4,358,66,()=>{
       if(i)startRun(-1)
@@ -3246,7 +3250,7 @@ function help() {
       '第三轮起，被镜主击中后 5 秒内回复减弱，',
       '再中招伤害更高。避开追击，等气血恢复。',
     ],
-    rt.daily ? ['cup','今日十强与总榜','无尽成绩自动上榜，每天早上 8 点换日榜。','每累计 10 万分可得 1 金币，前往首页强化。']
+    rt.board ? ['cup','无尽积分榜','无尽气血耗尽时自动上榜，主动结束只记本机。','首页战绩榜可查看平台榜。每 10 万分得 1 金币。'] : rt.daily ? ['cup','今日十强与总榜','无尽成绩自动上榜，每天早上 8 点换日榜。','每累计 10 万分可得 1 金币，前往首页强化。']
       : ['cup','金币强化','无尽累计 10 万分获得 1 金币。','强化仅在无尽生效，金币会留到下一局。'],
   ]
   const dy = (h - 106) / rows.length
@@ -3452,7 +3456,7 @@ function topHUD(r){
   plaque(279,t+26,140,28,border)
   txt(r.endless?'无尽  '+r.score+' 分':(r.hidden?'秘境 · '+SECTORS[r.seg]:'第 '+which(r.level)+' 关 · '+SUFFIX[r.slot]),279,t+26,14.4,paper,800,'center',1,118)
   txt(r.endless?'星阙龙桥':r.stage.n,279,t+55,20,'#fff2cd',700,'center',2.2,135,serif)
-  img('medal3',383,t+33,46)
+  img('medal3',rt.board?390:383,t+(rt.board?96:33),rt.board?42:46)
   for(let i=0;i<2;i++){
     const v=i?r.shield:r.hp,max=i?r.shieldMax:r.max,y=t+89+i*26
     glaze(70,y-10,302,20,v/max,i>0)
@@ -3497,6 +3501,8 @@ function gateArt(o,m,g,r,lettering=false){
   opacity(alpha,()=>{
     ctx.translate(x,y);ctx.scale(w/180,h/216)
     if(!lettering){
+      const col=sel?'#fff9b3':edge
+      const paintGate=()=>{
       ellipse(0,214,94,17,'#281d256e')
       poly([-91,219,-80,201,80,201,91,219,84,225,-84,225],grad(201,24,'#625242','#b7a488','#6b5543','#30252a'),deep,1.2)
       line(-81,219,81,219,'#ffe6bba6',2)
@@ -3505,9 +3511,8 @@ function gateArt(o,m,g,r,lettering=false){
         ellipse(s*67,214,21,6,'#351a23a4')
         poly([s*76,213,s*49,213,s*61,242,s*88,242],grad(213,29,deep+'7c',base+'00'))
       }
-      const col=sel?'#fff9b3':edge
       if(sel){
-        glow(0,98,148,base+'a2')
+        glow(0,98,125,base+'a2')
         const yy=-10-Math.sin(clock*6)*2.7
         glow(0,yy,31,'#ffb117fc')
         gem(0,yy,11,'#aa5411');gem(0,yy,9,'#fff6b8');gem(0,yy,6,'#eb881d')
@@ -3538,6 +3543,12 @@ function gateArt(o,m,g,r,lettering=false){
         else img(o.icon,xx,yy,56,56)
         ctx.restore()
       }
+      }
+      // 门楼随透视缩放，选项变化才重新绘制徽章。高亮细节独立运动。
+      if(rt.stamp){
+        const icon=o.kind==='weapon'?r.option(o.kind,o.id).icon:o.icon
+        rt.stamp('gate'+m,[o.kind,type,icon,sel,mult,o.bad].join('|'),-126,-45,252,292,3.25,paintGate)
+      }else paintGate()
       if(sel){
         for(let i=0;i<17;i++){
           const a=(i*.39+clock*.79)%1,b=i%2?1:-1
@@ -3560,10 +3571,14 @@ function gateArt(o,m,g,r,lettering=false){
     const cap=Math.round(40*(1+r.s('pot')*.3))
     const label=mult&&r.atk>250?'+'+plus:add||risk?'+'+r.gain(o.id):potion||shield?'+'+cap:o.label
     const sub=mult?'战力 +'+plus:add?'战力提升':o.kind==='minus'?'战力削减':o.kind==='trap'?'伤害 · 束缚':o.kind==='weapon'?r.option(o.kind,o.id).sub:o.sub
+    const paintWords=()=>{
     relief(title,0,97,28,106,deep,'#ffecc5','#fffdf7',true)
     relief(label,0,135,numeric?48:34,143,deep,negative?'#ff8264':type==='ruby'?'#ffbf2a':edge,'#fffadb',!numeric&&o.kind!=='swift')
     plaque(0,174,143,29,deep+'fa',sel?'#fff6b8':edge)
     txt(sub,0,175,19,'#fff9d8',800,'center',1.6,117)
+    }
+    if(rt.stamp)rt.stamp('words'+m,[title,label,sub,deep,sel].join('|'),-82,75,164,119,3.25,paintWords)
+    else paintWords()
   })
 }
 
@@ -3758,24 +3773,25 @@ function groupHits(fx,effectsLevel){
         if(f.kind==='number'){
           g.value+=f.value
           g.critical=g.critical&&f.critical
-        }else g.points+=f.points
+        }
         merged.set(f,null)
       }
     }
   }
-  if(!merged)return fx
+  const busy=fx.length>=17
+  if(!merged&&!busy)return fx
   const seen=new Set(), list=[], labels=[]
   for(const f of fx){
-    if(merged.has(f)){
+    if(merged?.has(f)){
       const group=merged.get(f)
       if(group)labels.push(group)
       continue
     }
-    // 同一处的小兵击破白光只叠一次，保留绝技本体、来招和每次命中的动画。
-    if(f.kind==='burst'&&f.id==='fx1_5'){
-      const cell=Math.floor(f.z*4)*2+(f.x<0?1:0)
-      if(seen.has(cell))continue
-      seen.add(cell)
+    // 密集时同一片区域只画一次同类命中光。保留首领、大招和来招。
+    if(f.kind==='burst'&&(f.id==='fx1_5'||(busy&&f.size===64))){
+      const key=f.id+':'+Math.floor(f.z*5)+':'+(f.x<0?0:1)
+      if(seen.has(key))continue
+      seen.add(key)
     }
     list.push(f)
   }
@@ -3787,7 +3803,7 @@ function finisher(f,u,x,p,r,compact){
   const light=compact&&!f.elite
   if(!(f.count>1))opacity((1-u)**1.5,()=>img('m'+f.id,x+10*v,p-15*v,69-25*v,75-30*v,.5,v*.48))
   if(!light||save.effects>.15)shower(x,p,u,color,light?4:f.elite?19:10,f.elite?92:62)
-  // 实际击破得分与蓄气碎光，不虚构货币。
+  // 积分在顶部累计，击破处只留蓄气碎光。
   const sparks=light?(save.effects>.15?1:0):f.elite?5:3
   for(let i=0;i<sparks;i++){
     const t=clamp((u-.04*i)*1.23,0,1),b=smooth(t)
@@ -3797,12 +3813,7 @@ function finisher(f,u,x,p,r,compact){
       glow(xx,yy,14,'#ffc21beb');glint(xx,yy,4.8, i===1?'#ffad32':'#fff5b6')
     })
   }
-  if(f.elite||r.endless)opacity(1-smooth((u-.6)*2.5),()=>{
-    const grouped=f.count>1
-    const px=grouped?(f.x<0?73:347):x+27
-    const py=grouped?Math.max(safe+278,p-12-38*v):p+13-v*24
-    txt('+'+f.points+' 分',px,py,grouped?15:13.2,gold,800,'center',grouped?3:2)
-  })
+
 }
 function damageLabel(f,u,x,p,compact){
   const lerp=1-(1-u)**2,c=f.critical&&f.value>0
@@ -3812,9 +3823,9 @@ function damageLabel(f,u,x,p,compact){
     const k=1+Math.sin(Math.min(1,u*3.65)*Math.PI)*.34
     if(f.count>1){
       const side=f.x<0?73:347
-      txt('合计 '+f.value,side,Math.max(safe+255,py-8),19,c?'#ffda79':'#fff2d2',800,'center',3.5,119)
+      txt(f.value,side,Math.max(safe+255,py-8),19,c?'#ffda79':'#fff2d2',800,'center',3.5,119)
     }else if(compact && f.value>0 && !f.target?.boss && !f.target?.elite){
-      txt(c?'暴 '+f.value:f.value,px,py,c?21:18,c?'#ffd56e':'#fff3dc',800,'center',3,91)
+      txt(f.value,px,py,c?21:18,c?'#ffd56e':'#fff3dc',800,'center',3,91)
     }else if(c){
       glow(px,py,45,'#ff5b126d')
       relief(f.value,px,py,27*k,110,'#741604','#ffb021','#fffec4')
@@ -3909,6 +3920,33 @@ function groundArt(c,r){
   box(0,0,W,H*.29,grad(0,H*.29,'#041023cc','#071c3440','#04142100'))
   box(0,H*.75,W,H*.25,grad(H*.75,H*.25,'#0a142100','#06172db5','#061325f7'))
 }
+function enemyBar(x,y,w,hp){
+  if(!rt.stamp){bar(x-w/2,y,w,6.5,hp,'#ffac71','#e82736','#651e21');return}
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.scale(w/60,1)
+  rt.stamp('hp',1,-31,-1,62,9,4,()=>bar(-30,0,60,6.5,1,'#ffac71','#e82736','#651e21'))
+  if(hp<1){
+    ctx.fillStyle='#0b1628'
+    ctx.fillRect(-28+56*hp,1,56*(1-hp),4.5)
+  }
+  ctx.restore()
+}
+function unitShadow(x,y,s){
+  if(!rt.stamp){
+    ellipse(x,y,s*.35,s*.082,'#28172880')
+    ellipse(x+4,y-2,s*.23,s*.048,'#1b132578')
+    return
+  }
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.scale(s/100,s/100)
+  rt.stamp('shadow',1,-36,-10,72,20,3,()=>{
+    ellipse(0,0,35,8.2,'#28172880')
+    ellipse(5,-2,23,4.8,'#1b132578')
+  })
+  ctx.restore()
+}
 function enemyArt(e, r) {
   const z = e.z,
     x = lane(e.x, z),
@@ -3916,8 +3954,7 @@ function enemyArt(e, r) {
     s = (0.60 + 0.40 * z) * (e.elite ? 109 : e.light?65:83)*viewScale(),
     b = Math.sin(r.time * 17 + e.x * 6)
   opacity(clamp(z * 7 - 0.45, 0, 1), () => {
-    ellipse(x,y,s*.35,s*.082,'#28172880')
-    ellipse(x+4,y-2,s*.23,s*.048,'#1b132578')
+    unitShadow(x,y,s)
     if (e.elite) glow(x, y - s * 0.45, s * 0.81, '#fa5f47c2')
     ctx.save()
     const recoil=Math.max(0,e.flash/.09),draw=clamp((.36-e.shoot)/.36,0,1)
@@ -3928,7 +3965,8 @@ function enemyArt(e, r) {
       glint(-s*.23,-s*.52,size*.31)
     }
     if(e.id===10&&x>lane(r.pos,1))ctx.scale(-1,1)
-    ctx.rotate(b*.046+(e.cast>0?(e.id===10?-.17:.12)*Math.sin(e.cast*8):0))
+    if(e.cast>0||e.elite||!rt.mobile)
+      ctx.rotate(b*.046+(e.cast>0?(e.id===10?-.17:.12)*Math.sin(e.cast*8):0))
     if (e.cast > 0) glow(0, -s * 0.46, s * 0.83, '#ff613aee')
     img((e.id >= 8 || b < 0 ? 'm' : 'u') + e.id, 0, 0, s, s, 1)
     if(e.id===10&&(draw>.01||e.cast>.19)){
@@ -3937,11 +3975,19 @@ function enemyArt(e, r) {
       glint(s*.34,-s*.52,7*flash)
     }
     ctx.restore()
-    if (e.flash > 0) glow(x, y - s / 2, s * 0.45, '#fff2b6db')
+    if (e.flash > 0) {
+      if(rt.stamp){
+        ctx.save()
+        ctx.translate(x,y-s/2)
+        ctx.scale(s/100,s/100)
+        rt.stamp('hit',1,-45,-45,90,90,3,()=>glow(0,0,45,'#fff2b6db'))
+        ctx.restore()
+      }else glow(x,y-s/2,s*.45,'#fff2b6db')
+    }
     if (e.slow > 0 || r.f(0)) img('fx0_1', x, y - s * 0.26, s)
     if (!e.elite && e.summoned) ellipse(x, y, s * 0.37, 5, null, '#cb76ff', 1.8)
     if (e.elite) badge('精英', x, y - s - 24, 45, 18, '#fff8bf', '#861e34', 11)
-    bar(x - s * 0.38, y - s - 11, s * 0.76, 6.5, e.hp / e.max, '#ffac71', '#e82736', '#651e21')
+    enemyBar(x,y-s-11,s*.76,e.hp/e.max)
   })
 }
 function bossArt(r) {
@@ -4247,7 +4293,7 @@ function effects(r) {
     } else if (f.kind === 'burst') {
       opacity((1 - u * u) * 0.78, () => {
         if(f.id.startsWith('aura')&&f.z===1)ctx.globalAlpha*=.38
-        if (f.id.startsWith('fx')) ctx.globalCompositeOperation = 'lighter'
+        if (f.id.startsWith('fx') && !rt.mobile) ctx.globalCompositeOperation = 'lighter'
         img(f.id, x, p, f.size * (0.58 + 0.58 * u))
       })
     } else if (f.kind==='fade') {
@@ -4287,7 +4333,7 @@ function effects(r) {
     } else if (f.kind === 'cast') {
       opacity(1 - u, () => {
         ring(x, p, u * 310 + 25, u * 4, 0.98)
-        img('fx2_9', x, p, 230)
+        if(!rt.mobile)img('fx2_9', x, p, 230)
         if (f.pose) img(f.pose, x, p - 42 - u * 97, 125 + u * 55)
       })
     }
@@ -4320,7 +4366,7 @@ function hud(r) {
   const yp=safe+138,by=H-foot-45
   if(app.screen==='game'&&rt.layers&&r.phase!=='warning')rt.layers.panels(r)
   else {topHUD(r);loadoutHUD(r)}
-  hit(357,safe+11,53,53,pause,'暂停')
+  hit(rt.board?364:357,safe+(rt.board?74:11),53,53,pause,'暂停')
   hit(13, by - 36, 275, 72, pause, '装备与属性')
   hit(299, by - 57, 103, 96, () => r.cast(), '绝技')
   notes(r, yp + (r.boss ? 51 : 29))
@@ -4426,7 +4472,14 @@ function field() {
   hazards(r, false)
   const depth=e=>e.options?perspective(e.z):unitDepth(e.z)
   const queue = [...r.gates, ...r.enemies].sort((a, b) => depth(a)-depth(b))
-  for (const e of queue) {
+  const batch=rt.layers?.batch
+  const split=batch&&!r.boss&&queue.length?batch(queue,r):0
+  for(let i=0;i<split;i++){
+    const e=queue[i]
+    if(e.hp>0&&e.elite)badge('精英',lane(e.x,e.z),ground(e.z)-(.60+.40*e.z)*109*viewScale()-24,45,18,'#fff8bf','#861e34',11)
+  }
+  for(let i=split;i<queue.length;i++){
+    const e=queue[i]
     if (e.options) {
       for (const m of [-1, 1]) gateArt(e.options[m === -1 ? 0 : 1], m, e, r)
     } else if (e.hp > 0) enemyArt(e, r)
@@ -4511,17 +4564,21 @@ function spellImpact(r,x,y){
  opacity(1-fade,()=>{
    ctx.translate(C-64*enter*power+32*fade*power,sy)
    ctx.rotate(-.055)
+   const banner=()=>{
    poly([-137,12,-104,-20,-124,-24,102,-23,84,-14,135,-18,93,17,-89,22,-67,15],'#071c39ed')
    line(-118,21,110,17,col,1.5)
-   relief(r.hero.talent,0,0,34+10*enter*power,187,'#183356',col,'#fff8cf',true)
+   relief(r.hero.talent,0,0,36,187,'#183356',col,'#fff8cf',true)
    glint(-94,0,7,col);glint(94,-6,7,col)
    txt(a.hits?'命中 '+a.hits+' 次   ·   伤害 '+a.damage:'镜印抵挡',0,37,17,'#fff2bd',800,'center',3.5,242)
+   }
+   if(rt.stamp)rt.stamp('skill',a,-138,-29,276,84,3,banner)
+   else banner()
  })
 }
 function showResponse(r){
  const cap=r.caption,g=r.growth
  const x=lane(renderPos(r),1),y=ground(1)
- if(r.damageFlash>0){
+ if(r.damageFlash>0 && !rt.layers?.edgeFlash){
    const alpha=clamp(r.damageFlash/.19,0,1)*save.effects
    opacity(alpha,()=>{
      const edge=ctx.createRadialGradient(C,H*.54,W*.28,C,H*.54,H*.62)
@@ -5126,6 +5183,9 @@ function rankPage(){
       if(app.tab!==2)cloud.refresh()
     })
     cloud.tick()
+  }else if(rt.board){
+    head('个人记录',107,y+19,19)
+    button(206,y,184,38,'无尽积分榜',rt.board.open,'jade',null,16)
   }else head('个人记录',C,y+19,19)
   const personal=app.tab===2,all=app.tab===1
   const list=personal?save.scores:all?cloud.rows?.overall:cloud.rows?.top
@@ -5159,7 +5219,7 @@ function rankPage(){
     circle(117,low-118,'back',()=>app.rankIndex=Math.max(0,pg-1),15)
     circle(303,low-118,'next',()=>app.rankIndex=Math.min(max-1,pg+1),15)
     txt((pg+1)+' / '+max,C,low-118,15,paper)
-  }else txt(personal?'保留个人最高十局':cloud.failed?'网络异常 · 请刷新':'北京时间每天 08:00 换榜  ·  每人取最高分',C,low-119,14,gray)
+  }else txt(personal?(rt.board?'无尽气血耗尽时上榜 · 主动结束只记本机':'保留个人最高十局'):cloud.failed?'网络异常 · 请刷新':'北京时间每天 08:00 换榜  ·  每人取最高分',C,low-119,14,gray)
   button(24,low-83,177,50,personal?'金币强化':cloud.reading?'刷新中…':'刷新榜单',()=>{
     if(personal){app.pendingBuy=-1;openPage('shop')}else{cloud.flush();cloud.refresh()}
   },'dark',null,17)
@@ -5308,6 +5368,7 @@ function startRun(level) {
   if (!unlocked(save, level) && level >= 0) return
   app.weaponInfo = null
   app.r = new Run(save, level, rt.seed ? rt.seed() : Date.now())
+  rt.board?.start(app.r)
   acc = 0
   prevTime = 0
   openPage('game')
@@ -5352,6 +5413,7 @@ function finishRun() {
   record(save, app.r)
   persist()
   openPage('result')
+  rt.board?.finish(r)
   app.block = 0.42
   startMusic(app.r.result.win ? 5 : 0)
 }
@@ -5545,7 +5607,6 @@ function frame() {
   const t = typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),
     dt = prevTime ? Math.min(0.12, Math.max(0, (t - prevTime) / 1000)) : 0
   prevTime = t
-  rt.watchFrames?.(dt)
   update(dt)
   draw()
   rt.request(frame)
@@ -5754,6 +5815,130 @@ const daily = (() => {
   return service
 })()
 
+const gameBoard=null
+// 一张常驻图集。按深度顺序写顶点，整批小兵仅提交一次，角色图沿用原始像素。
+function unitBatch(gl,images,upload){
+  const atlas=document.createElement('canvas')
+  atlas.width=atlas.height=1024
+  const ink=atlas.getContext('2d'),uv={}
+  let x=2,y=2,row=0
+  function add(name,w,h,paint){
+    if(x+w+2>1024){x=2;y+=row+4;row=0}
+    if(y+h+2>1024)throw Error('兵群图集空间不足')
+    uv[name]=[x/1024,y/1024,(x+w)/1024,(y+h)/1024,w/h]
+    ink.save()
+    ink.translate(x,y);paint();ink.restore()
+    x+=w+4;row=Math.max(row,h)
+  }
+  for(const key of Object.keys(RECT).filter(k=>/^[mu]\d+$/.test(k)||k==='fx0_1').sort((a,b)=>RECT[b][4]-RECT[a][4])){
+    const [name,,,w,h]=RECT[key]
+    add(key,w,h,()=>ink.drawImage(images[name],0,0))
+  }
+  add('shadow',160,40,()=>{
+    ink.fillStyle='#28172880';ink.beginPath();ink.ellipse(80,20,77,18,0,0,TAU);ink.fill()
+    ink.fillStyle='#1b132578';ink.beginPath();ink.ellipse(90,17,50,11,0,0,TAU);ink.fill()
+  })
+  for(const [key,c] of [['hit','#fff2b6db'],['fire','#ff653ccb'],['wind','#ffb32dc9']]){
+    add(key,96,96,()=>{
+      const g=ink.createRadialGradient(48,48,0,48,48,48)
+      g.addColorStop(0,c);g.addColorStop(1,c.slice(0,7)+'00')
+      ink.fillStyle=g;ink.fillRect(0,0,96,96)
+    })
+  }
+  add('bar',192,22,()=>{
+    ink.fillStyle='#651e21';ink.fillRect(0,0,192,22)
+    ink.fillStyle='#0b1628';ink.fillRect(3,3,186,16)
+  })
+  add('blood',16,12,()=>{
+    const g=ink.createLinearGradient(0,0,0,12)
+    g.addColorStop(0,'#ffac71');g.addColorStop(1,'#e82736')
+    ink.fillStyle=g;ink.fillRect(0,0,16,12)
+  })
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
+  upload(2,atlas)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
+  atlas.width=atlas.height=1
+  const program=gl.createProgram()
+  function compile(type,source){
+    const shader=gl.createShader(type)
+    gl.shaderSource(shader,source);gl.compileShader(shader)
+    gl.attachShader(program,shader);gl.deleteShader(shader)
+  }
+  compile(gl.VERTEX_SHADER,`
+    attribute vec4 vertex;
+    attribute float alpha;
+    varying vec2 tex;
+    varying lowp float opacity;
+    uniform vec2 scale;
+    void main(){
+      tex=vertex.zw;opacity=alpha;
+      gl_Position=vec4(vertex.xy*scale+vec2(-1.,1.),0.,1.);
+    }`)
+  compile(gl.FRAGMENT_SHADER,`
+    precision mediump float;
+    varying vec2 tex;
+    varying lowp float opacity;
+    uniform sampler2D sheet;
+    void main(){gl_FragColor=texture2D(sheet,tex)*opacity;}`)
+  gl.linkProgram(program)
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('兵群着色器不可用')
+  gl.useProgram(program)
+  gl.uniform1i(gl.getUniformLocation(program,'sheet'),2)
+  const scale=gl.getUniformLocation(program,'scale')
+  const pos=gl.getAttribLocation(program,'vertex'),fade=gl.getAttribLocation(program,'alpha')
+  const buffer=gl.createBuffer(),data=new Float32Array(30*8*64)
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
+  gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW)
+  let offset=0,alpha=1
+  function vertex(a,b,u,v){
+    data[offset++]=a;data[offset++]=b;data[offset++]=u;data[offset++]=v;data[offset++]=alpha
+  }
+  function quad(key,cx,cy,w,h){
+    const t=uv[key],x=cx-w/2,y=cy-h/2
+    vertex(x,y,t[0],t[1]);vertex(x+w,y,t[2],t[1]);vertex(x,y+h,t[0],t[3])
+    vertex(x,y+h,t[0],t[3]);vertex(x+w,y,t[2],t[1]);vertex(x+w,y+h,t[2],t[3])
+  }
+  return (units,r)=>{
+    offset=0
+    let n=0
+    // 镜门前的敌人和镜主援军保留原来的遮挡层次。
+    for(const e of units){
+      if(n>=64 || e.options || e.summoned)break
+      n++
+      if(e.hp<=0)continue
+      const z=e.z,x=lane(e.x,z),y=ground(z),s=(.60+.40*z)*(e.elite?109:e.light?65:83)*viewScale()
+      const b=Math.sin(r.time*17+e.x*6),draw=clamp((.36-e.shoot)/.36,0,1)
+      const cy=y-Math.abs(b)*s*.043-Math.max(0,e.flash/.09)*6+draw*4
+      alpha=clamp(z*7-.45,0,1)
+      quad('shadow',x,y,s*.72,s*.18)
+      if(e.elite||e.cast>0)quad('fire',x,cy-s*.46,s*1.65,s*1.65)
+      if(draw>0&&z>.2)quad('wind',x,cy-s*.55,s*draw,s*draw)
+      const key=(e.id>=8||b<0?'m':'u')+e.id
+      const flip=e.id===10&&x>lane(r.pos,1)?-1:1
+      quad(key,x,cy-s/2,s*uv[key][4]*flip,s)
+      if(e.flash>0)quad('hit',x,y-s/2,s*.9,s*.9)
+      if(e.slow>0||r.f(0))quad('fx0_1',x,y-s*.26,s,s/uv.fx0_1[4])
+      const w=s*.76,hp=(w-4)*clamp(e.hp/e.max,0,1)
+      quad('bar',x,y-s-7.75,w,6.5)
+      quad('blood',x-(w-4-hp)/2,y-s-7.75,hp,2.6)
+    }
+    if(!offset)return n
+    gl.useProgram(program)
+    gl.uniform2f(scale,2/W,-2/H)
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,data.subarray(0,offset))
+    gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(fade)
+    gl.vertexAttribPointer(pos,4,gl.FLOAT,false,20,0)
+    gl.vertexAttribPointer(fade,1,gl.FLOAT,false,20,16)
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+    gl.drawArrays(gl.TRIANGLES,0,offset/5)
+    gl.disable(gl.BLEND)
+    gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(fade)
+    return n
+  }
+}
+
 // 每局只驻留一组远景和道路纹理，镜主战前后沿用同一组。
 // 保留 2D 路径，微信禁用 WebGL、纹理上传失败或显卡上下文丢失时也能继续战斗。
 function landscape(surface,images){
@@ -5806,14 +5991,13 @@ function landscape(surface,images){
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null
   gl.useProgram(program)
   const coords=gl.getAttribLocation(program,'corner')
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+  const rect=gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER,rect)
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW)
-  gl.enableVertexAttribArray(coords)
-  gl.vertexAttribPointer(coords,2,gl.FLOAT,false,0,0)
   const uniform=name=>gl.getUniformLocation(program,name)
   const frame=uniform('frame'),road=uniform('road'),scroll=uniform('scroll')
   ;['sceneA','tileA'].forEach((name,slot)=>gl.uniform1i(uniform(name),slot))
-  const textures=[gl.createTexture(),gl.createTexture()]
+  const textures=[gl.createTexture(),gl.createTexture(),gl.createTexture()]
   function upload(slot,source){
     gl.activeTexture(gl.TEXTURE0+slot)
     const id=textures[slot]
@@ -5842,7 +6026,15 @@ function landscape(surface,images){
   let current=4
   prepare(current)
   if(gl.getError()!==gl.NO_ERROR)return null
-  return (scene,y,h,distance)=>{
+  let batch
+  try{batch=unitBatch(gl,images,upload)}
+  catch{gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)}
+  if(gl.getError()!==gl.NO_ERROR)batch=null
+  function paint(scene,y,h,distance){
+    gl.useProgram(program)
+    gl.bindBuffer(gl.ARRAY_BUFFER,rect)
+    gl.enableVertexAttribArray(coords)
+    gl.vertexAttribPointer(coords,2,gl.FLOAT,false,0,0)
     if(current!==scene){
       prepare(scene)
       if(gl.getError()!==gl.NO_ERROR)throw new Error('地面纹理不可用')
@@ -5853,7 +6045,10 @@ function landscape(surface,images){
     gl.uniform4f(road,roadDrift,horizonY,footLine()-horizonY,roadWidth(scene))
     gl.uniform4f(scroll,1+.5*viewFactor(),distance%roadPeriod,0,roadPeriod)
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+    gl.disableVertexAttribArray(coords)
   }
+  paint.batch=batch
+  return paint
 }
 
 const canvas = document.getElementById('game'),
@@ -5933,19 +6128,16 @@ const terrain=document.getElementById('terrain')
 const roadCanvas=document.getElementById('paving')
 const statusStrip=document.getElementById('status')
 const loadoutStrip=document.getElementById('loadout')
-let displayWidth=0,displayHeight=0,density=1,quality=0,playing=false
-let sampled=0,late=0,steady=0,settle=0
+let displayWidth=0,displayHeight=0,density=1,playing=false
 function pixels(layer,w,h){
   const x=Math.round(w),y=Math.round(h)
   if(layer.width!==x)layer.width=x
   if(layer.height!==y)layer.height=y
 }
 function resizeLayers(){
-  // 只有移动的战场随持续掉帧调整。菜单、文字栏和控件保持屏幕清晰度。
-  const scale=playing?Math.min(density,Math.max(1.5,density*[1,.78,.59][quality])):density
-  pixels(canvas,displayWidth*scale,displayHeight*scale)
-  const backScale=Math.min(density,Math.sqrt(1550000/(displayWidth*displayHeight)))
-  pixels(roadCanvas,displayWidth*backScale,displayHeight*backScale)
+  // 战场和界面使用同一像素密度，帧率波动时也不重建画布。
+  pixels(canvas,displayWidth*density,displayHeight*density)
+  pixels(roadCanvas,displayWidth*density,displayHeight*density)
   statusStrip.last=loadoutStrip.last=null
 }
 function resize() {
@@ -5959,24 +6151,28 @@ function resize() {
   const style = getComputedStyle(document.documentElement)
   return { w, h, top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 }
 }
-function watchFrames(dt){
-  if(!playing||density<=1.5||!dt)return
-  if(settle>0){settle-=dt;return}
-  sampled+=dt
-  if(dt>.023)late++
-  if(sampled<1)return
-  const before=quality
-  if(late>=7){quality=Math.min(2,quality+1);steady=0}
-  else{
-    steady=late<=1?steady+1:0
-    if(steady>=7){quality=Math.max(0,quality-1);steady=0}
+// 复用小块高清贴图。离屏缓存不加入 DOM，不读取屏幕像素。
+const drawingStamps=new Map()
+function stamp(key,version,x,y,w,h,scale,paint){
+  let entry=drawingStamps.get(key)
+  if(!entry){
+    const image=document.createElement('canvas')
+    entry={image,brush:image.getContext('2d')}
+    drawingStamps.set(key,entry)
   }
-  sampled=late=0
-  if(before!==quality){
-    resizeLayers()
-    size(web.view)
-    settle=1
+  const {image,brush}=entry
+  if(!brush)return paint()
+  if(entry.version!==version){
+    const main=ctx
+    pixels(image,w*scale,h*scale)
+    brush.setTransform(1,0,0,1,0,0)
+    brush.clearRect(0,0,image.width,image.height)
+    brush.setTransform(image.width/w,0,0,image.height/h,-x*image.width/w,-y*image.height/h)
+    brush.save()
+    try{ctx=brush;paint();entry.version=version}
+    finally{ctx=main;brush.restore()}
   }
+  ctx.drawImage(image,x,y,w,h)
 }
 // 首页和 2D 兼容模式交给浏览器平移原画。
 function placeImage(image,x,y,w,h,alpha){
@@ -6052,6 +6248,7 @@ function panels(r){
     r.xp,r.need,r.practice,Math.floor(r.energy*10),Math.max(0,delay).toFixed(1)].join('|')
   strip(loadoutStrip,H-foot-128,foot+128,lower,()=>loadoutHUD(r))
 }
+let lastFlash=0
 function beginFrame(){
   const active=app.screen==='game'&&!!web.layers
   const homeView=app.screen==='home'&&!!web.layers
@@ -6062,14 +6259,17 @@ function beginFrame(){
   if(playing!==active){
     playing=active
     shell.classList.toggle('playing',active)
-    sampled=late=0
-    settle=.35
-    resizeLayers()
-    size(web.view)
+    statusStrip.last=loadoutStrip.last=null
   }
   if(inField||homeView)ctx.clearRect(0,0,W,H)
   if(playing){
-    const warn=app.r.phase==='warning'
+    const r=app.r,flash=r.damageFlash>0?clamp(r.damageFlash/.19,0,1)*save.effects:0
+    if(flash||lastFlash){
+      shell.style.setProperty('--hurt',String(flash))
+      shell.classList.toggle('guard',!!r.shield)
+      lastFlash=flash
+    }
+    const warn=r.phase==='warning'
     if(statusStrip.hidden!==warn){
       statusStrip.hidden=loadoutStrip.hidden=warn
       statusStrip.last=loadoutStrip.last=null
@@ -6089,8 +6289,8 @@ function requestPaint(fn){
   requestAnimationFrame(next)
 }
 const web = {
-  canvas, mobile:touchScreen,
-  layers:{backdrop,panels,homeArt},beginFrame,watchFrames,
+  canvas, mobile:touchScreen, board:gameBoard,
+  layers:{backdrop,panels,homeArt,edgeFlash:true,get batch(){return paintRoad?.batch}},beginFrame,stamp,
   daily: /^https?:$/.test(location.protocol) ? daily : null,
   keyHints: !window.matchMedia('(pointer: coarse)').matches,
   images,
