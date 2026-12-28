@@ -3563,13 +3563,73 @@ function guardArt(f,u,x,y){
     }
   })
 }
-function finisher(f,u,x,p,r){
+// 只汇总同一物理帧打中的普通兵。原飘字仍由战斗系统持有，追击可以继续累加。
+function groupHits(fx,effectsLevel){
+  const threshold=effectsLevel<.6?3:5
+  if(fx.length<threshold)return fx
+  const numbers=new Map(), fades=new Map()
+  for(const f of fx){
+    if(f.kind==='number'){
+      if(!f.value||f.target?.boss||f.target?.elite)continue
+    }else if(f.kind==='fade'){
+      if(f.elite)continue
+    }else continue
+    // 同类效果在同一帧生成则同时消失，合计值不会随旧数字先后消失而跳变。
+    const batches=f.kind==='number'?numbers:fades
+    const key=f.life
+    let batch=batches.get(key)
+    if(!batch)batches.set(key,batch=[])
+    batch.push(f)
+  }
+  let merged
+  for(const batches of [numbers,fades])for(const batch of batches.values()){
+    if(batch.length<threshold)continue
+    if(!merged)merged=new Map()
+    const lanes=[null,null]
+    for(const f of batch){
+      const side=f.x<0?0:1, g=lanes[side]
+      if(!g){
+        lanes[side]={...f,count:1}
+        merged.set(f,lanes[side])
+      }else{
+        g.count++
+        g.x+=(f.x-g.x)/g.count
+        g.z+=(f.z-g.z)/g.count
+        if(f.kind==='number'){
+          g.value+=f.value
+          g.critical=g.critical&&f.critical
+        }else g.points+=f.points
+        merged.set(f,null)
+      }
+    }
+  }
+  if(!merged)return fx
+  const seen=new Set(), list=[], labels=[]
+  for(const f of fx){
+    if(merged.has(f)){
+      const group=merged.get(f)
+      if(group)labels.push(group)
+      continue
+    }
+    // 同一处的小兵击破白光只叠一次，保留绝技本体、来招和每次命中的动画。
+    if(f.kind==='burst'&&f.id==='fx1_5'){
+      const cell=Math.floor(f.z*4)*2+(f.x<0?1:0)
+      if(seen.has(cell))continue
+      seen.add(cell)
+    }
+    list.push(f)
+  }
+  return list.concat(labels)
+}
+function finisher(f,u,x,p,r,compact){
   const v=1-(1-u)**3
   const color=f.elite?'#ffb720':'#ffe987'
-  opacity((1-u)**1.5,()=>img('m'+f.id,x+10*v,p-15*v,69-25*v,75-30*v,.5,v*.48))
-  shower(x,p,u,color,f.elite?19:10,f.elite?92:62)
+  const light=compact&&!f.elite
+  if(!(f.count>1))opacity((1-u)**1.5,()=>img('m'+f.id,x+10*v,p-15*v,69-25*v,75-30*v,.5,v*.48))
+  if(!light||save.effects>.15)shower(x,p,u,color,light?4:f.elite?19:10,f.elite?92:62)
   // 实际击破得分与蓄气碎光，不虚构货币。
-  for(let i=0;i<(f.elite?5:3);i++){
+  const sparks=light?(save.effects>.15?1:0):f.elite?5:3
+  for(let i=0;i<sparks;i++){
     const t=clamp((u-.04*i)*1.23,0,1),b=smooth(t)
     const xx=x+(lane(renderPos(r),1)-x)*b+Math.sin(t*Math.PI)*(i%2?1:-1)*(26+9*i)
     const yy=p+(ground(1)-42-p)*b-62*Math.sin(Math.PI*t)
@@ -3577,15 +3637,25 @@ function finisher(f,u,x,p,r){
       glow(xx,yy,14,'#ffc21beb');glint(xx,yy,4.8, i===1?'#ffad32':'#fff5b6')
     })
   }
-  if(f.elite||r.endless)opacity(1-smooth((u-.6)*2.5),()=>txt('+'+f.points+' 分',x+27,p+13-v*24,13.2,gold,800,'center',2))
+  if(f.elite||r.endless)opacity(1-smooth((u-.6)*2.5),()=>{
+    const grouped=f.count>1
+    const px=grouped?(f.x<0?73:347):x+27
+    const py=grouped?Math.max(safe+278,p-12-38*v):p+13-v*24
+    txt('+'+f.points+' 分',px,py,grouped?15:13.2,gold,800,'center',grouped?3:2)
+  })
 }
-function damageLabel(f,u,x,p){
+function damageLabel(f,u,x,p,compact){
   const lerp=1-(1-u)**2,c=f.critical&&f.value>0
   const px=clamp(x+(f.dx||0)+(f.dx?Math.sign(f.dx)*lerp*12:0),48,372)
   const py=p-29-44*lerp-(f.dy||0)
   opacity(1-smooth((u-.65)/.35),()=>{
     const k=1+Math.sin(Math.min(1,u*3.65)*Math.PI)*.34
-    if(c){
+    if(f.count>1){
+      const side=f.x<0?73:347
+      txt('合计 '+f.value,side,Math.max(safe+255,py-8),19,c?'#ffda79':'#fff2d2',800,'center',3.5,119)
+    }else if(compact && f.value>0 && !f.target?.boss && !f.target?.elite){
+      txt(c?'暴 '+f.value:f.value,px,py,c?21:18,c?'#ffd56e':'#fff3dc',800,'center',3,91)
+    }else if(c){
       glow(px,py,45,'#ff5b126d')
       relief(f.value,px,py,27*k,110,'#741604','#ffb021','#fffec4')
       relief('暴击',px-10,py-22*k,17*k,51,'#821f06','#ff8323','#fff3b7',true)
@@ -3626,7 +3696,7 @@ function paving(id,r) {
   ctx.clip()
   for(let p=start;p<bottom;){
     const depth=z(p), u=((depth-phase)%period+period)%period/period
-    const step=Math.min(.022, Math.max(.008,p*.020))
+    const step=rt.mobile?Math.min(.039,Math.max(.017,p*.038)):Math.min(.022,Math.max(.008,p*.020))
     const end=Math.min(z(p+step),depth+period*(1-u))
     const next=perspective(end)
     if(next-p<.000001){p+=.000001;continue}
@@ -3642,7 +3712,7 @@ function paving(id,r) {
   // 横缝仅放在铺砖路上，间距与路面纹理同相，镜门通过时不会在砖上滑动。
   if(id!==1)for(let j=-18;j<11;j++){
     const z=(phase%(period/5))+j*period/10, p=perspective(z), y=roadHeight(p)
-    if(p<=0||y>H)continue
+    if(p<=.26||y>H)continue
     const x=roadCenter(p), half=(width-15)*p, seam=x+half*(j%2?.38:-.38)
     ctx.globalAlpha=strength*smooth((p-.26)/.26)
     line(x-half,y,x+half,y,'#21163b38',1.55*p)
@@ -3954,7 +4024,9 @@ function heroArt(r) {
   if (r.f('bind')) badge('缚', x, y - 109, 35, 24, '#fff', '#842aa2')
 }
 function effects(r) {
-  for (const f of r.fx) {
+  const compact=rt.mobile && (r.fx.length>=17 || save.effects<.6)
+  const fx=rt.mobile ? groupHits(r.fx,save.effects) : r.fx
+  for (const f of fx) {
     let u = 1 - f.life / f.full,
       x = lane(f.x, f.z),
       y = ground(f.z),
@@ -4019,9 +4091,9 @@ function effects(r) {
         img(f.id, x, p, f.size * (0.58 + 0.58 * u))
       })
     } else if (f.kind==='fade') {
-      finisher(f,u,x,p,r)
+      finisher(f,u,x,p,r,compact)
     } else if (f.kind==='number') {
-      damageLabel(f,u,x,p)
+      damageLabel(f,u,x,p,compact)
     } else if(f.kind==='guard'){
       guardArt(f,u,x,y)
     } else if(f.kind==='evade'){
@@ -5023,6 +5095,7 @@ function soundToggle() {
 function openPage(id) {
   if (app.screen === 'pause') rt.mute(false)
   app.screen = id
+  rt.battle?.(id==='game'||id==='pause'||decisionPages.includes(id))
   if (id==='rank') {app.rankIndex=0;rt.daily?.refresh();rt.daily?.flush()}
   app.part = 0
   app.skillPage = 0
@@ -5551,19 +5624,30 @@ function track(){
  }
  musicFrame=requestAnimationFrame(blend)
 }
+// 手机浏览器与微信内网页共用触控渲染路径。键盘或鼠标操作不改变画质。
+const touchScreen=window.matchMedia('(pointer: coarse)').matches ||
+  (navigator.maxTouchPoints>0 && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
+let battleView=false
 function resize() {
   const w = Math.min(window.innerWidth,window.innerHeight*W/736),
     h = window.innerHeight
   shell.style.width = w + 'px'
   shell.style.height = h + 'px'
-  const mul = Math.min(2.2, window.devicePixelRatio || 1, 1500 / h, 2560/w)
-  canvas.width = Math.floor(w * mul)
-  canvas.height = Math.floor(h * mul)
+  // 只在进入和离开战场时调整内部像素，不改变触控坐标或场景投影。
+  const mul = Math.min(2.2, window.devicePixelRatio || 1, (battleView?1260:1500)/h, (battleView?610:2560)/w)
+  const px=Math.floor(w*mul), py=Math.floor(h*mul)
+  if(canvas.width!==px)canvas.width=px
+  if(canvas.height!==py)canvas.height=py
   const style = getComputedStyle(document.documentElement)
   return { w, h, top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 }
 }
 const web = {
-  canvas,
+  canvas, mobile:touchScreen,
+  battle(active){
+    if(!touchScreen||battleView===active)return
+    battleView=active
+    size(resize())
+  },
   daily: /^https?:$/.test(location.protocol) ? daily : null,
   keyHints: !window.matchMedia('(pointer: coarse)').matches,
   images,
